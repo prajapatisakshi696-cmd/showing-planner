@@ -41,6 +41,12 @@ async function getForecast(cityId: CityId, force = false): Promise<{ days: Forec
     try { window.sessionStorage.setItem(`showing-weather:${cityId}`, JSON.stringify(next)); } catch { /* session storage can be disabled */ }
     return { days, stale: false };
   } catch (error) {
+    // A manual refresh means the agent needs a live check. If that request fails,
+    // don't make the old in-memory or session forecast look like the refresh worked.
+    if (force) {
+      if (error instanceof Error && error.message.includes("no daytime forecast")) throw error;
+      throw new Error("Live weather is unavailable right now. Check your connection and try again.");
+    }
     if (cached) return { days: cached.days, stale: true };
     try {
       const saved = window.sessionStorage.getItem(`showing-weather:${cityId}`);
@@ -137,7 +143,7 @@ export default function Home() {
       setSelectedDate((current) => result.days.some((day) => day.date === current) ? current : result.days[0]?.date ?? "");
       if (result.stale) setWeatherError("Live forecast is taking a while. Showing the last forecast saved on this device.");
     } catch (error) {
-      setForecast([]); setWeatherError(error instanceof Error ? error.message : "Live weather is unavailable right now. Check your connection and try again.");
+      setForecast([]); setStaleWeather(false); setWeatherError(error instanceof Error ? error.message : "Live weather is unavailable right now. Check your connection and try again.");
     } finally { setWeatherLoading(false); }
   }, []);
 
